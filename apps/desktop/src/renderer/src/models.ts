@@ -53,7 +53,11 @@ export const MODELS: PickerModel[] = [
   // Astra draws about five times what one on GPT-6.2 Sol does, and its hint says so
   // for the same reason Astra's does.
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", hint: "Новейший GPT: быстрый и экономный" },
-  { id: "gpt-6.2-astra", label: "GPT-6.2 Astra", hint: "Новейший флагман GPT, расходует лимит впятеро быстрее GPT-6.2 Sol" },
+  { id: "gpt-6.2-astra", label: "GPT-6.2 Astra", hint: "Прежний флагман GPT, расходует лимит впятеро быстрее GPT-6.2 Sol" },
+  // The flagship that succeeded it (2026-12-12). A step on it draws what one on
+  // GPT-6.2 Astra does, and its hint says so for the same reason. Listed only
+  // while the service offers it, like the two above.
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", hint: "Новейший флагман GPT, расходует лимит впятеро быстрее GPT-6.2 Sol" },
   // The lightest of the family: a step draws a small fraction of what one on any
   // other model here does.
   { id: "gpt-6-luna", label: "GPT-6 Luna", hint: "Самая лёгкая и дешёвая, для простых задач" },
@@ -137,6 +141,7 @@ const KNOWN_CONTEXT_WINDOW: Record<string, number> = {
   "gpt-6.1-sol-stable": 400_000,
   "gpt-6.2-sol": 400_000,
   "gpt-6.2-astra": 400_000,
+  "gpt-6.3-astra": 400_000,
   // Smaller than the rest of the family: the ring must fill sooner on this one.
   "gpt-6-luna": 272_000,
   ...Object.fromEntries(MODELS_1M_CONTEXT.map((id) => [id, CONTEXT_WINDOW_1M])),

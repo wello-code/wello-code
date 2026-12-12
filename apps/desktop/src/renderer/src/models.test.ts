@@ -221,6 +221,7 @@ describe("contextWindowFor", () => {
     expect(contextWindowFor("gpt-6.1-sol-stable", null)).toBe(400_000);
     expect(contextWindowFor("gpt-6.2-sol", null)).toBe(400_000);
     expect(contextWindowFor("gpt-6.2-astra", null)).toBe(400_000);
+    expect(contextWindowFor("gpt-6.3-astra", null)).toBe(400_000);
   });
 
   it("gives GPT-6 Luna its smaller window", () => {
@@ -307,6 +308,10 @@ describe("the picker and the fallback agree", () => {
       // adds, not by the whole conversation again.
       "gpt-6.2-sol",
       "gpt-6.2-astra",
+      // 2026-12-12, on the same bar: two tool calls in one streamed step with
+      // their arguments, an answer from the results sent back, and a continued
+      // conversation that read 17 024 of its 17 159 prompt tokens from the cache.
+      "gpt-6.3-astra",
       "gpt-6-luna",
       "glm-5.3-flash",
       "glm-5.3-flash-uncensored",
@@ -351,6 +356,14 @@ describe("the picker and the fallback agree", () => {
     expect(MODELS[0]!.id).not.toBe("gpt-6.2-astra");
   });
 
+  it("says the same of GPT-6.3 Astra, and calls only one of the two the newest", () => {
+    const hint = (id: string): string => MODELS.find((m) => m.id === id)?.hint ?? "";
+    expect(hint("gpt-6.3-astra")).toMatch(/лимит/i);
+    expect(hint("gpt-6.3-astra")).toMatch(/новейший/i);
+    expect(hint("gpt-6.2-astra")).not.toMatch(/новейший/i);
+    expect(MODELS[0]!.id).not.toBe("gpt-6.3-astra");
+  });
+
   it("lists the new GPT models only while the service offers them", () => {
     // The service hides a model it has no route for; the build may ship before that
     // route is switched on.
@@ -362,5 +375,8 @@ describe("the picker and the fallback agree", () => {
     const on = listedModels({ "gpt-6.2-sol": "available", "gpt-6.2-astra": "available" }).map((m) => m.id);
     expect(on).toContain("gpt-6.2-sol");
     expect(on).toContain("gpt-6.2-astra");
+    // GPT-6.3 Astra follows the same rule.
+    expect(listedModels({ "gpt-6.3-astra": STATUS_HIDDEN }).map((m) => m.id)).not.toContain("gpt-6.3-astra");
+    expect(listedModels({ "gpt-6.3-astra": "available" }).map((m) => m.id)).toContain("gpt-6.3-astra");
   });
 });
