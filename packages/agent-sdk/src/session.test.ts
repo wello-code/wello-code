@@ -10,7 +10,9 @@ import {
   engineModelId,
   formatPreviewLook,
   engineReasonForUser,
+  ENGINE_COMPAT_ENV,
   isSafeEngineTool,
+  SdkAgentSession,
   planApprovalCard,
   projectMemoryAppend,
   githubSystemAppend,
@@ -140,9 +142,46 @@ describe("isSafeEngineTool", () => {
     expect(isSafeEngineTool("ExitPlanMode")).toBe(false);
   });
 
+  it("read-only lookups of newer engines need no card", () => {
+    expect(isSafeEngineTool("ListAgents")).toBe(true);
+    expect(isSafeEngineTool("McpTaskCheck")).toBe(true);
+    expect(isSafeEngineTool("TaskCreate")).toBe(true);
+  });
+
   it("real actions stay gated", () => {
     expect(isSafeEngineTool("Bash")).toBe(false);
     expect(isSafeEngineTool("Write")).toBe(false);
+  });
+});
+
+describe("engine env (ENGINE_COMPAT_ENV)", () => {
+  type EnvBuilder = { buildEnv(model: string): Record<string, string | undefined> };
+  const build = (model: string) =>
+    (new SdkAgentSession({ apiKey: "wlo_test", appVersion: "0.0.0" }) as unknown as EnvBuilder).buildEnv(model);
+
+  it("keeps the request in the pre-0.3.3xx shape and turns the plan tools on", () => {
+    const env = build("claude-opus-5");
+    expect(env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS).toBe("1");
+    expect(env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBe("wlo_test");
+  });
+
+  it("a value the user exported themselves wins", () => {
+    const before = process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS;
+    process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = "0";
+    try {
+      expect(build("claude-opus-5").CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS).toBe("0");
+    } finally {
+      if (before === undefined) delete process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS;
+      else process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = before;
+    }
+  });
+
+  it("lists only the two switches", () => {
+    expect(Object.keys(ENGINE_COMPAT_ENV).sort()).toEqual([
+      "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
+      "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+    ]);
   });
 });
 

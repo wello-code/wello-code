@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.207",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.347",
     "@wello-code/agent-core": "workspace:*",
     "@wello-code/contracts": "workspace:*",
     "zod": "^3.24.1"

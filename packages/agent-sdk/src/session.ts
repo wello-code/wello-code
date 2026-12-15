@@ -95,7 +95,8 @@ export const GITHUB_CREATE_REPO_TOOL_FQN = `mcp__${ASK_SERVER}__${GITHUB_CREATE_
  * state) — never worth a permission card. NOT ExitPlanMode: leaving plan mode is
  * a real decision the user should approve. Two generations of names: the old
  * TodoWrite/TodoRead pair and the current Task* registry (probed live
- * 2026-07-18 — engine 0.3.207 models reach for TaskCreate/TaskUpdate).
+ * 2026-07-18 — engine models reach for TaskCreate/TaskUpdate; the registry is
+ * switched on by ENGINE_COMPAT_ENV since engine 0.3.347).
  */
 const SAFE_ENGINE_TOOLS = new Set([
   "TodoWrite",
@@ -104,6 +105,10 @@ const SAFE_ENGINE_TOOLS = new Set([
   "TaskUpdate",
   "TaskList",
   "TaskGet",
+  // Read-only lookups added in engine 0.3.3xx: the list of running subagents
+  // and the status of a background MCP task.
+  "ListAgents",
+  "McpTaskCheck",
   // Entering plan mode only NARROWS what the agent may do (the engine blocks
   // edits and mutating commands while planning) — a card there asked the user
   // to approve a restriction, under the meaningless title «Выполнение команды».
@@ -1058,6 +1063,27 @@ export function contextFromRunTotal(
 }
 
 /**
+ * Engine switches the app sets for every run, unless the user exported their own.
+ *
+ * - `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`: newer engines add request fields
+ *   that only mean something under a beta header (thinking `display: "updates"`,
+ *   deferred tool loading behind ToolSearch, structured output for titles). The
+ *   gateway does not forward beta headers, so those fields would reach a model
+ *   endpoint that never agreed to them. With the switch the request keeps the
+ *   shape engine 0.3.207 sent for months: adaptive thinking, every tool loaded
+ *   up front, the same three betas. Checked on the stand 2026-12-15 against
+ *   engine 0.3.347.
+ * - `CLAUDE_CODE_ENABLE_TODO_TOOLS`: from 0.3.3xx the engine no longer offers
+ *   TaskCreate/TaskUpdate/TaskList/TaskGet by default. The plan widget is built
+ *   from them, and without them the agent loses its checklist. Same schemas as
+ *   in 0.3.207.
+ */
+export const ENGINE_COMPAT_ENV: Readonly<Record<string, string>> = {
+  CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
+  CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
+};
+
+/**
  * Points the Claude Agent SDK at the Wello gateway and translates its message
  * stream into our typed AgentEvents. The SDK spawns the bundled `claude` binary;
  * all model traffic is routed to Wello via ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN
@@ -1079,6 +1105,8 @@ export class SdkAgentSession {
     const ownHeader = `x-wello-client: ${label}`;
     const existingHeaders = process.env.ANTHROPIC_CUSTOM_HEADERS?.trim();
     return {
+      // Engine switches first, so a value the user exported themselves wins.
+      ...ENGINE_COMPAT_ENV,
       ...process.env,
       // The GitHub credential bridge (github.com-scoped helper + token) — every
       // git the agent spawns pushes/pulls as the connected account. The token is
