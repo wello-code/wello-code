@@ -64,7 +64,10 @@ export const MODELS: PickerModel[] = [
   // Flash cannot see images: the service drops them without a word, so the hint
   // says it before someone attaches a screenshot and waits for an answer about it.
   { id: "glm-5.3-flash", label: "GLM 5.3 Flash", hint: "Быстрая и недорогая, не видит картинки" },
-  { id: "glm-5.3-flash-uncensored", label: "GLM 5.3 Flash Uncensored", hint: "Без фильтров контента, думает дольше" },
+  // Not a cheap Flash: it reads the conversation back at a price several times that
+  // of the models around it, and an agent re-reads it on every step. On a long task
+  // it outspends Opus 5.5, and its name says the opposite, so the hint says it.
+  { id: "glm-5.3-flash-uncensored", label: "GLM 5.3 Flash Uncensored", hint: "Без фильтров контента. На длинных задачах тратит лимит быстрее Opus 5.5" },
   // Reasons before every step and sees images. A step draws about a third of what
   // one on Opus 5 does, so the hint leads with that.
   { id: "qwen4-max-preview", label: "Qwen 4 Max Preview", hint: "Флагман Alibaba: недорогая, думает над каждым шагом" },

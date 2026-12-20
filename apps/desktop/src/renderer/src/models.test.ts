@@ -203,6 +203,13 @@ describe("the picker", () => {
     expect(astra.hint).toMatch(/лимит/i);
   });
 
+  it("warns that Uncensored is not a cheap Flash", () => {
+    // The name reads as the regular Flash, which is the inexpensive one: the hint
+    // has to say what a long task on this one does to the allowance.
+    const uncensored = MODELS.find((m) => m.id === "glm-5.3-flash-uncensored")!;
+    expect(uncensored.hint).toMatch(/лимит/i);
+  });
+
   it("has no duplicates and no empty labels", () => {
     const ids = MODELS.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);

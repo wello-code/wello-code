@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseAgentEvent } from "@wello-code/contracts";
 import {
+  BACKGROUND_SYSTEM_APPEND,
   baseSystemAppend,
   classifyFailure,
   composeSystemAppend,
@@ -38,6 +39,11 @@ describe("the internet switch (Настройки → Общее → Интер�
     expect(s).toContain("switched internet access off");
     expect(s).not.toContain("web_search");
     expect(webSearchDisallowedTools(false)).toEqual(["AskUserQuestion", "WebSearch", "WebFetch"]);
+  });
+
+  it("says that background commands stop with the answer, whatever the engine promises", () => {
+    for (const web of [true, false]) expect(baseSystemAppend(web)).toContain(BACKGROUND_SYSTEM_APPEND);
+    expect(BACKGROUND_SYSTEM_APPEND).toContain("does not outlive your answer");
   });
 
   it("the rest of our prompt is the same either way", () => {

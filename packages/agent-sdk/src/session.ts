@@ -5,6 +5,7 @@ import type {
   EffortLevel,
   Options,
   PermissionMode,
+  Query,
   SDKMessage,
   Settings,
   WarmQuery,
@@ -32,6 +33,7 @@ import {
   summarizeTool,
   toToolIntent,
 } from "./tool-map";
+import { RunInput } from "./run-input";
 import { formatWebSearchHits, gatewayWebSearch } from "./web-search";
 
 const WELLO_BASE_URL = "https://api.wello.dev";
@@ -376,6 +378,23 @@ const PREVIEW_SYSTEM_APPEND = [
 ].join(" ");
 
 /**
+ * The engine tells the model «you will be notified when it completes» about every
+ * background command, and the model ends its answer to wait for that. The app stops
+ * such commands instead (see run-input.ts), so the prompt has to say how to wait.
+ */
+export const BACKGROUND_SYSTEM_APPEND = [
+  "A background shell command does not outlive your answer: a few seconds after you",
+  "finish, the app stops it, and no completion notice will come. When you need the",
+  "result of a command (tests, a build, a deploy), run it in the foreground with a",
+  "long enough `timeout`. If it takes longer than the maximum timeout, start it in the",
+  "background with its output in a file and wait in the foreground, in a few long steps",
+  "rather than many short ones: every step re-reads the whole conversation and spends",
+  "the user's allowance. Never start `sleep` in the background as an alarm clock. A",
+  "server started in the background works only while you are working; to keep one",
+  "running, ask the user to start the project's dev server in the «Превью» panel.",
+].join(" ");
+
+/**
  * Our own git rules, replacing the engine's. The engine's come with a snapshot of
  * `git status` and recent commits in the system prompt, taken when the engine
  * process starts — and this app starts one per turn. After any edit the snapshot
@@ -412,7 +431,7 @@ export function webSearchDisallowedTools(webSearch: boolean): string[] {
 /** Our standing additions to the engine's prompt; the web part follows the user's switch. */
 export function baseSystemAppend(webSearch: boolean): string {
   const web = webSearch ? WEB_SEARCH_SYSTEM_APPEND : WEB_OFF_SYSTEM_APPEND;
-  return `${ASK_SYSTEM_APPEND}\n\n${SUBAGENT_SYSTEM_APPEND}\n\n${web}\n\n${PREVIEW_SYSTEM_APPEND}\n\n${GIT_SYSTEM_APPEND}`;
+  return `${ASK_SYSTEM_APPEND}\n\n${SUBAGENT_SYSTEM_APPEND}\n\n${web}\n\n${PREVIEW_SYSTEM_APPEND}\n\n${BACKGROUND_SYSTEM_APPEND}\n\n${GIT_SYSTEM_APPEND}`;
 }
 
 /**
@@ -970,6 +989,8 @@ interface RunMapState {
    * `apiCalls` counts the calls that produced that total, subagents included.
    */
   context: { lastPerCall: number | null; apiCalls: number };
+  /** Whether WE stopped this background command when the turn ended. */
+  wasStopped: (taskId: string | undefined) => boolean;
 }
 
 /** The engine's tool_result for TaskCreate names the new id: "Task #7 created…". */
@@ -1653,7 +1674,15 @@ export class SdkAgentSession {
     engine.live.correlationId = randomUUID();
     const { emit, abort, options } = engine;
 
-    const onAbort = (): void => abort.abort();
+    const input = new RunInput(req.prompt);
+    let stream: Query | null = null;
+    const onAbort = (): void => {
+      if (!stream) {
+        abort.abort();
+        return;
+      }
+      void input.interrupt(stream).finally(() => abort.abort());
+    };
     if (signal.aborted) abort.abort();
     else signal.addEventListener("abort", onAbort, { once: true });
 
@@ -1665,14 +1694,19 @@ export class SdkAgentSession {
       result: null,
       plan: { order: [], byId: new Map(), pendingCreates: new Map() },
       context: { lastPerCall: null, apiCalls: 0 },
+      wasStopped: (taskId) => input.wasStopped(taskId),
     };
 
     try {
-      const stream = engine.warm
-        ? engine.warm.query(req.prompt)
-        : query({ prompt: req.prompt, options });
+      stream = engine.warm
+        ? engine.warm.query(input.messages())
+        : query({ prompt: input.messages(), options });
       for await (const msg of stream) {
-        if (signal.aborted) break;
+        if (abort.signal.aborted) break;
+        // Also while a cancelled turn is winding down: the engine answers the
+        // interrupt through this stream, and `abort` follows right after.
+        input.observe(msg, stream);
+        if (signal.aborted) continue;
         currentMessageId = this.mapMessage(msg, emit, currentMessageId, req, mapState);
       }
       if (signal.aborted) {
@@ -1692,6 +1726,7 @@ export class SdkAgentSession {
         emit("run.failed", classifyFailure(err instanceof Error ? err.message : String(err)));
       }
     } finally {
+      input.dispose();
       signal.removeEventListener("abort", onAbort);
     }
   }
@@ -1762,7 +1797,9 @@ export class SdkAgentSession {
           // The REAL settle of a background subagent or workflow (its tool_result
           // was only a launch ack — see case "user").
           const toolId = taskToolId();
-          if (toolId) {
+          // A command we stopped at the end of the turn did not fail: its step
+          // already says it was started, and stays as it is.
+          if (toolId && !mapState.wasStopped(sys.task_id)) {
             emit("tool.updated", {
               id: toolId,
               status: sys.status === "completed" ? "succeeded" : "failed",
